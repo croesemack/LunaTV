@@ -4,6 +4,29 @@ import { getCacheTime } from '@/lib/config';
 
 export const runtime = 'nodejs';
 
+const BANGUMI_IMAGE_HOSTS = new Set(['lain.bgm.tv', 'bgm.tv']);
+
+// lain.bgm.tv 在国内不可达，浏览器直连封面会全部空白。
+// 只改写 Bangumi 图床地址，其它地址原样返回。
+function proxyBangumiImage(url?: string) {
+  if (!url) return '';
+  const httpsUrl = url.replace(/^http:\/\//i, 'https://');
+  try {
+    const parsed = new URL(httpsUrl);
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      !BANGUMI_IMAGE_HOSTS.has(parsed.hostname)
+    ) {
+      return httpsUrl;
+    }
+  } catch {
+    return httpsUrl;
+  }
+  return `https://images.weserv.nl/?url=${encodeURIComponent(
+    httpsUrl.replace(/^https?:\/\//, '')
+  )}&w=400&we&output=jpg`;
+}
+
 export async function GET() {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 10000);
@@ -24,6 +47,16 @@ export async function GET() {
     }
 
     const data = await response.json();
+    if (Array.isArray(data)) {
+      for (const day of data) {
+        for (const item of day?.items || []) {
+          if (!item?.images) continue;
+          for (const key of Object.keys(item.images)) {
+            item.images[key] = proxyBangumiImage(item.images[key]);
+          }
+        }
+      }
+    }
     const cacheTime = await getCacheTime();
 
     return NextResponse.json(data, {
