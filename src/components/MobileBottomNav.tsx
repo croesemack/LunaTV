@@ -48,6 +48,7 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
       href: '/live',
     },
   ]);
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
     const runtimeConfig = (window as any).RUNTIME_CONFIG;
@@ -61,6 +62,43 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
         },
       ]);
     }
+  }, []);
+
+  useEffect(() => {
+    let frame = 0;
+
+    const updateVisibility = () => {
+      frame = 0;
+      const scrollHeight = Math.max(
+        document.documentElement.scrollHeight,
+        document.body.scrollHeight
+      );
+      const distanceToBottom =
+        scrollHeight - (window.scrollY + window.innerHeight);
+      const shouldHide = distanceToBottom <= 24;
+
+      setHidden(shouldHide);
+      document.documentElement.classList.toggle(
+        'mobile-bottom-nav-hidden',
+        shouldHide
+      );
+    };
+
+    const handleScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(updateVisibility);
+    };
+
+    updateVisibility();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleScroll);
+
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleScroll);
+      document.documentElement.classList.remove('mobile-bottom-nav-hidden');
+    };
   }, []);
 
   const isActive = (href: string) => {
@@ -79,7 +117,9 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
 
   return (
     <nav
-      className='md:hidden fixed left-0 right-0 z-[600] bg-white/90 backdrop-blur-xl border-t border-gray-200/50 overflow-hidden dark:bg-gray-900/80 dark:border-gray-700/50'
+      className={`md:hidden fixed left-0 right-0 z-[600] bg-white/90 backdrop-blur-xl border-t border-gray-200/50 overflow-hidden transition-transform duration-300 ease-out dark:bg-gray-900/80 dark:border-gray-700/50 ${
+        hidden ? 'translate-y-full' : 'translate-y-0'
+      }`}
       style={{
         /* 紧贴视口底部，同时在内部留出安全区高度 */
         bottom: 0,
@@ -101,10 +141,11 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
                 className='flex flex-col items-center justify-center w-full h-14 gap-1 text-xs'
               >
                 <item.icon
-                  className={`h-6 w-6 ${active
-                    ? 'text-green-600 dark:text-green-400'
-                    : 'text-gray-500 dark:text-gray-400'
-                    }`}
+                  className={`h-6 w-6 ${
+                    active
+                      ? 'text-green-600 dark:text-green-400'
+                      : 'text-gray-500 dark:text-gray-400'
+                  }`}
                 />
                 <span
                   className={

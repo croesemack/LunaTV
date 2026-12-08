@@ -11,6 +11,11 @@
   .scrollbar-hide::-webkit-scrollbar {
     display: none; /* Chrome, Safari and Opera */
   }
+
+  html.mobile-bottom-nav-hidden .mobile-page-content {
+    margin-bottom: 0 !important;
+    padding-bottom: env(safe-area-inset-bottom) !important;
+  }
 }
 
 :root {
