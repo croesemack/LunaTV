@@ -92,6 +92,69 @@ async function fetchWithTimeout(
   }
 }
 
+const DOUBAN_CDN_HOSTS = [
+  'm.douban.cmliussss.net',
+  'movie.douban.cmliussss.net',
+  'm.douban.cmliussss.com',
+  'movie.douban.cmliussss.com',
+];
+
+function getDoubanFallbackUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.endsWith('.cmliussss.net')) {
+      parsed.hostname = parsed.hostname.replace(
+        '.cmliussss.net',
+        '.cmliussss.com'
+      );
+      return parsed.toString();
+    }
+    if (parsed.hostname.endsWith('.cmliussss.com')) {
+      parsed.hostname = parsed.hostname.replace(
+        '.cmliussss.com',
+        '.cmliussss.net'
+      );
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function fetchDoubanWithRetry(
+  url: string,
+  proxyUrl: string
+): Promise<Response> {
+  const candidates = [url];
+  if (DOUBAN_CDN_HOSTS.some((host) => url.includes(host))) {
+    const fallbackUrl = getDoubanFallbackUrl(url);
+    if (fallbackUrl) candidates.push(fallbackUrl);
+  }
+
+  let lastError: unknown;
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index];
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = await fetchWithTimeout(candidate, proxyUrl);
+        if (response.ok) return response;
+        lastError = new Error(`HTTP error! Status: ${response.status}`);
+        break;
+      } catch (error) {
+        lastError = error;
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('豆瓣请求失败');
+}
+
 function getDoubanProxyConfig(): {
   proxyType:
   | 'direct'
@@ -151,7 +214,7 @@ export async function fetchDoubanCategories(
       : `https://m.douban.com/rexxar/api/v2/subject/recent_hot/${kind}?start=${pageStart}&limit=${pageLimit}&category=${category}&type=${type}`;
 
   try {
-    const response = await fetchWithTimeout(
+    const response = await fetchDoubanWithRetry(
       target,
       useTencentCDN || useAliCDN ? '' : proxyUrl
     );
@@ -283,7 +346,7 @@ export async function fetchDoubanList(
       : `https://movie.douban.com/j/search_subjects?type=${type}&tag=${tag}&sort=recommend&page_limit=${pageLimit}&page_start=${pageStart}`;
 
   try {
-    const response = await fetchWithTimeout(
+    const response = await fetchDoubanWithRetry(
       target,
       useTencentCDN || useAliCDN ? '' : proxyUrl
     );
@@ -448,7 +511,7 @@ async function fetchDoubanRecommends(
   const target = `${baseUrl}?${reqParams.toString()}`;
   console.log(target);
   try {
-    const response = await fetchWithTimeout(
+    const response = await fetchDoubanWithRetry(
       target,
       useTencentCDN || useAliCDN ? '' : proxyUrl
     );
